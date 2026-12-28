@@ -1,0 +1,2 @@
+oci-cli~=3.99
+pre-commit~=4.7

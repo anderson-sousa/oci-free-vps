@@ -1,0 +1,66 @@
+// For format details, see https://aka.ms/devcontainer.json. For config options, see the
+// README at: https://github.com/devcontainers/templates/tree/main/src/alpine
+{
+  "name": "Debian",
+  // Or use a Dockerfile or Docker Compose file. More info: https://containers.dev/guide/dockerfile
+  "image": "mcr.microsoft.com/devcontainers/base:trixie",
+
+  // Features to add to the dev container. More info: https://containers.dev/features.
+  "features": {
+    "ghcr.io/stuartleeks/dev-container-features/shell-history:0": {},
+    "ghcr.io/devcontainers-extra/features/zsh-plugins:0": {
+      "plugins": "zsh-syntax-highlighting zsh-autosuggestions sudo opentofu python pip node npm",
+      "omzPlugins": "https://github.com/zsh-users/zsh-syntax-highlighting.git https://github.com/zsh-users/zsh-autosuggestions.git"
+    },
+    "ghcr.io/jsburckhardt/devcontainer-features/fzf:1": {},
+    "ghcr.io/robbert229/devcontainer-features/opentofu:1": {
+      "version": "1.13.14"
+    },
+    "ghcr.io/rocker-org/devcontainer-features/apt-packages:1": {
+      // From build-essential onwards: build dependencies for Python (asdf compiles it from source)
+      // https://github.com/pyenv/pyenv/wiki#suggested-build-environment
+      "packages": "shellcheck,file,shfmt,iputils-ping,apt-transport-https,ca-certificates,curl,gnupg,neovim,fzf,build-essential,libssl-dev,zlib1g-dev,libbz2-dev,libreadline-dev,libsqlite3-dev,libncursesw5-dev,xz-utils,tk-dev,libxml2-dev,libxmlsec1-dev,libffi-dev,liblzma-dev",
+      "upgradePackages": true
+    },
+    "ghcr.io/devcontainers-extra/features/asdf-package:1": {
+      "plugin": "nodejs",
+      "version": "26.14.0"
+    },
+    "ghcr.io/devcontainers-extra/features/asdf-package:1.0": {
+      "plugin": "python",
+      "version": "3.12.16"
+    }
+  },
+  "overrideFeatureInstallOrder": [
+    "ghcr.io/rocker-org/devcontainer-features/apt-packages"
+  ],
+
+  // Use 'forwardPorts' to make a list of ports inside the container available locally.
+  // "forwardPorts": [],
+
+  // Use 'postCreateCommand' to run commands after the container is created.
+  // "postCreateCommand": "uname -a",
+
+  // Configure tool-specific properties.
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "terminal.integrated.defaultProfile.linux": "zsh",
+        "terminal.integrated.cursorStyle": "line"
+      },
+      "extensions": [
+        "EditorConfig.EditorConfig",
+        "xyz.local-history",
+        "opentofu.vscode-opentofu"
+      ]
+    }
+  },
+
+  // Uncomment to connect as root instead. More info: https://aka.ms/dev-containers-non-root.
+  // "remoteUser": "root"
+
+  "postCreateCommand": "./.devcontainer/scripts/post_create_command.sh",
+  "mounts": [
+    "source=${localEnv:HOME}/.ssh/github,target=/home/vscode/.ssh/github,type=bind,consistency=cached"
+  ]
+}

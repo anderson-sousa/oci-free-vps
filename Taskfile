@@ -1,0 +1,260 @@
+#!/usr/bin/env bash
+# =========================================================
+# Taskfile gives you a set of quick tasks for your project
+# More info: https://github.com/Enrise/Taskfile
+# =========================================================
+
+function banner {
+  echo -e "${BLUE}\n" \
+    "████████╗ █████╗ ███████╗██╗  ██╗███████╗██╗██╗     ███████╗\n" \
+    "╚══██╔══╝██╔══██╗██╔════╝██║ ██╔╝██╔════╝██║██║     ██╔════╝\n" \
+    "   ██║   ███████║███████╗█████╔╝ █████╗  ██║██║     █████╗  \n" \
+    "   ██║   ██╔══██║╚════██║██╔═██╗ ██╔══╝  ██║██║     ██╔══╝  \n" \
+    "   ██║   ██║  ██║███████║██║  ██╗██║     ██║███████╗███████╗\n" \
+    "   ╚═╝   ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚═╝     ╚═╝╚══════╝╚══════╝${RESET}"
+}
+
+# =========================================================
+## Project
+# =========================================================
+
+function task:update { ## Update all dependencies and files
+  project:update
+}
+
+function project:update {
+  title "Run project updates"
+
+  npm install -g npm@latest
+  python -m pip install --upgrade pip
+}
+
+function task:install.python.dependencies { ## Install Python dependencies from requirements.txt
+  title "Installing Python dependencies"
+
+  if [[ -f requirements.txt ]]; then
+    python -m pip install --upgrade pip
+    pip install -r requirements.txt
+  else
+    echo "No requirements.txt found, skipping."
+  fi
+}
+
+function task:setup { ## Setup project dependencies
+  title "Setting up the project"
+
+  task:setup.env
+  project:update
+  task:install.python.dependencies
+  task:setup.taskfile
+}
+
+function task:setup.env { ## Setup .env file from .env.example
+  title "Setting up .env file"
+
+  if [[ -f .env ]]; then
+    echo ".env already exists, skipping"
+  else
+    cp .env.example .env
+    echo "Created .env from .env.example"
+  fi
+}
+
+function task:setup.taskfile { ## Setup Taskfile for the project
+  title "Setting up Taskfile"
+
+  if grep -qxF 'alias run=./Taskfile' ~/.zshrc 2>/dev/null; then
+    echo "Alias 'run' already exists in ~/.zshrc, skipping"
+  else
+    echo $'\nalias run=./Taskfile' >>~/.zshrc
+    echo "Added alias 'run' to ~/.zshrc"
+  fi
+}
+
+# Add more project specific functions here
+
+# =========================================================
+## Custom section
+# =========================================================
+
+function task:custom { ## This is a custom task definition
+  title "Custom function"
+  echo -e "${YELLOW}Add your custom sections here${RESET}"
+}
+
+function task:format {
+  title "Formatting source code"
+
+  task:format.shell
+  task:format.json
+  task:format.tf
+}
+
+function task:format.shell { ## Format shell scripts only
+  title "Formatting shell scripts"
+
+  for f in $(find . -type f -not -path '*.git*' -and -not -path '*.history*' -and -not -path '*.zsh' -and -not -path '*.json' | sort -u); do
+    if file "$f" | grep --quiet shell; then
+      if ! command -v git >/dev/null 2>&1 || ! git check-ignore -q "$f" 2>/dev/null; then
+        shfmt -w "$f" && echo "Successfully formatted: $f"
+      fi
+    fi
+  done
+}
+
+function task:format.json { ## Format JSON files only
+  title "Formatting JSON files"
+
+  npx -y prettier --write "**/*.json" '!**/.history/**'
+}
+
+function task:format.tf { ## Format Terraform files only
+  title "Formatting Terraform files"
+
+  tofu -chdir=./src fmt -recursive
+}
+
+function task:tf.plan { ## Run terraform plan
+  title "Opentofu plan"
+
+  task:set_environment_variables
+  tofu -chdir=./src init -upgrade
+  tofu -chdir=./src plan -out=tfplan
+  task:unset_environment_variables
+}
+
+function task:set_environment_variables {
+  title "Setting environment variables from .env"
+
+  while IFS= read -r line; do
+    # Process the "$line" variable here (e.g., echo "$line" or perform another command)
+    export "$line"
+  done <".env"
+}
+
+function task:unset_environment_variables {
+  title "Unsetting environment variables from .env"
+
+  unset $(grep -v '^#' ".env" | sed -E 's/(.?)=.*/\1/' | xargs)
+}
+
+function task:install.fzf { ## Install fzf from source with shell integration
+  title "Installing fzf"
+
+  if [[ -d ~/.fzf ]]; then
+    echo "$HOME/.fzf already exists, skipping clone"
+  else
+    git clone --depth 1 https://github.com/junegunn/fzf.git ~/.fzf
+  fi
+  ~/.fzf/install --all
+}
+
+function task:tf.apply { ## Run terraform apply
+  title "Opentofu apply"
+
+  task:set_environment_variables
+  tofu -chdir=./src init -upgrade
+  tofu -chdir=./src plan -detailed-exitcode ||
+    if [ $? -eq 2 ]; then tofu -chdir=./src apply -auto-approve; fi
+  task:unset_environment_variables
+}
+
+function task:tf.apply.retry { ## Retry terraform apply until OCI has host capacity (args: seconds between tries)
+  title "Opentofu apply with retry (every ${interval}s)"
+
+  local interval="${1:-120}"
+  local output
+
+  task:set_environment_variables
+  tofu -chdir=./src init
+
+  # Only capacity errors are retried, anything else stops the loop
+  until output=$(tofu -chdir=./src apply -auto-approve -input=false -no-color 2>&1); do
+    if ! grep -q "Out of host capacity" <<<"$output"; then
+      echo "$output"
+      return 1
+    fi
+    echo "$(date '+%F %T') No capacity, retrying in ${interval}s (Ctrl+C to stop)"
+    sleep "$interval"
+  done
+  echo "$output"
+}
+
+function task:tf.destroy { ## Run terraform destroy
+  title "Opentofu destroy"
+
+  task:set_environment_variables
+  tofu -chdir=./src destroy -auto-approve
+  task:unset_environment_variables
+}
+
+function task:ssh { ## Connect to the VPS via SSH (args: optional remote command)
+  title "Connecting to VPS via SSH"
+
+  local ip
+  # tofu exits 0 and prints a warning when there are no outputs, so validate the value
+  ip=$(tofu -chdir=./src output -raw public_ip 2>/dev/null) || true
+  if [[ ! "$ip" =~ ^[0-9]+(\.[0-9]+){3}$ ]]; then
+    echo -e "${RED}No public IP found.${RESET} Run ./Taskfile tf.apply first."
+    return 1
+  fi
+  ssh -i ./src/id_ed25519 -o IdentitiesOnly=yes "ubuntu@${ip}" "$@"
+}
+
+# =========================================================
+## Taskfile
+# Caution: core functionality, down here be dragons
+# =========================================================
+
+set -eo pipefail
+
+BLUE=$(printf '\033[36m')
+YELLOW=$(printf '\033[33m')
+RED=$(printf '\033[31m')
+GREEN=$(printf '\033[32m')
+RESET=$(printf '\033[0m')
+
+# Define global variables here
+
+function run-task {
+  if [[ ! "$(declare -F task:${@-help})" ]]; then
+    title "Task not found"
+    echo -e "Task ${RED}$1${RESET} doesn't exist."
+    task:help
+    exit 1
+  fi
+  task:${@-help}
+}
+
+function subtaskfile { # use: subtaskfile $SUBTASK_NAME $SUBTASKFILE_PATH
+  SUBTASKFILE_TASK="$1" && shift
+  SUBTASKFILE_PATH="$1" && shift
+  TASKFILE_FILE="$SUBTASKFILE_PATH/SubTaskfile"
+  source "$TASKFILE_FILE"
+  run-task "$@"
+}
+
+function title {
+  echo -e "\n${BLUE}=>${RESET} $1\n"
+}
+
+function task:help { ## Show all available tasks
+  TASKFILE_FILE=${TASKFILE_FILE-$0}
+  banner
+  title "Available tasks $([[ -n "$SUBTASKFILE_TASK" ]] && echo "for ${YELLOW}$SUBTASKFILE_TASK${RESET}")"
+  awk 'BEGIN {FS = " { [#][#][ ]?"} /^([a-zA-Z_-]*:?.*)(\{ )?[#][#][ ]?/ \
+		{printf "\033[33m%-34s\033[0m %s\n", $1, $2}' "$TASKFILE_FILE" |
+    sed -E "s/[#]{2,}[ ]*/${RESET}/g" |
+    sed -E "s/function task:*/  /g"
+  echo -e "\n${BLUE}Usage:${RESET} ./Taskfile ${YELLOW}$SUBTASKFILE_TASK <task>${RESET} <args>"
+}
+
+function task:shorthand { ## Create CLI shorthand task instead of ./Taskfile
+  title "Creating task shorthand"
+  echo -e "You're about to create ${YELLOW}/usr/local/bin/task${RESET} that requires ${RED}root${RESET} permission..."
+  sudo curl --location --silent --output /usr/local/bin/task https://enri.se/taskfile-bin
+  sudo chmod +x /usr/local/bin/task
+  echo -e "${BLUE}You can now use:${RESET} task ${YELLOW}<task>${RESET} <args>"
+}
+
+run-task "$@"

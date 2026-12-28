@@ -1,0 +1,35 @@
+# Environment files
+.env
+.env.*
+!.env.example
+
+# OpenTofu / Terraform (keep .terraform.lock.hcl committed)
+.terraform/
+*.tfstate
+*.tfstate.*
+tfplan
+*.tfplan
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Private keys
+id_ed25519
+id_rsa
+*.pem
+*.key
+
+# VS Code Local History extension (contains copies of .env)
+.history/
+
+# OS files
+.DS_Store
+Thumbs.db
